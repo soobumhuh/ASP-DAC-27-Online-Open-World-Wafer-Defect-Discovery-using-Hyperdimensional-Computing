@@ -58,7 +58,7 @@ class CentreEncoder(H.ContentEncoder):
 def sources(items_dir, f, F, meta):
     """{name: (item descriptors, {study: gland descriptor})}."""
     out = {"R": (F.cfeat[:, :768], {s: v[:768] for s, v in meta["gland"].items()})}
-    for name, key in (("B", "profound"), ("A", "nnunet")):
+    for name, key in (("B", "profound"), ("A", "nnunet"), ("A1", "nnunet1")):
         p = os.path.join(items_dir, f"{key}_fold{f}.npy")
         if os.path.exists(p):
             gl = pickle.load(open(os.path.join(items_dir, f"{key}_gland.pkl"), "rb"))

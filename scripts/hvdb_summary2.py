@@ -24,7 +24,7 @@ K = pickle.load(open(a.best, "rb"))
 best = {s: v for f in range(5) for s, v in K[("merged", f)]["case_pred"].items()}
 fmt = lambda v: f"{v[0]:.3f} [{v[1]:.3f}, {v[2]:.3f}]"
 f3 = lambda v: f"{v[0]:.3f}"
-SRC = {"R": "ResNet-18 per channel", "B": "ProFound s1", "A": "nnU-Net detector"}
+SRC = {"R": "ResNet-18 per channel", "B": "ProFound s1", "A": "nnU-Net detector, nested splits", "A1": "nnU-Net detector, one model per outer fold"}
 
 
 def paired(path, n=1000):

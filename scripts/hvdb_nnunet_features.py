@@ -139,12 +139,22 @@ def main():
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--splits", default="all")
     ap.add_argument("--checkpoint", default="checkpoint_final.pth")
+    ap.add_argument("--mode", default="nested", choices=["nested", "outer"],
+                    help="nested: query items from fold<f>, database / validation items from nest<f><g> (independently "
+                         "trained networks, so feature channels are not aligned across splits); outer: every item of "
+                         "outer fold f from the single detector fold<f> (trained without fold f; the database items "
+                         "are its training data) -> nnunet1_*")
     a = ap.parse_args()
     if a.make_boxes:
         return make_boxes(a)
     import blosc2
     import torch
-    from nnunetv2.inference.predict_from_raw_data import nnUNetPredictor
+    import nnunetv2.inference.predict_from_raw_data as PR
+    from nnunetv2.training.nnUNetTrainer.variants.loss.nnUNetTrainerCELoss import nnUNetTrainerCELoss
+    _find = PR.recursive_find_trainer_class_by_name  # the 250-epoch CE trainer only changes num_epochs
+    PR.recursive_find_trainer_class_by_name = lambda n, *a_: nnUNetTrainerCELoss if n == "nnUNetTrainerCELoss_250epochs" \
+        else _find(n, *a_)
+    nnUNetPredictor = PR.nnUNetPredictor
     names = json.load(open(os.path.join(PRE, "split_names.json")))
     plans = json.load(open(os.path.join(PRE, "nnUNetPlans.json")))["configurations"]["3d_fullres"]
     patch = plans["patch_size"]
@@ -155,9 +165,11 @@ def main():
     items = {f: pickle.load(open(os.path.join(a.items, f"fold{f}.pkl"), "rb"))["items"] for f in range(5)}
     meta = pickle.load(open(os.path.join(a.items, "fixed.pkl"), "rb"))
     ex = meta["exams"]
-    tmp = os.path.join(a.items, "nnunet_tmp")
+    tag = "nnunet" if a.mode == "nested" else "nnunet1"
+    tmp = os.path.join(a.items, f"{tag}_tmp")
     os.makedirs(tmp, exist_ok=True)
-    todo = range(25) if a.splits == "all" else [int(s) for s in a.splits.split(",")]
+    nsplit = 25 if a.mode == "nested" else 5
+    todo = range(nsplit) if a.splits == "all" else [int(s) for s in a.splits.split(",")]
     t_all = time.time()
     for s in todo:
         op = os.path.join(tmp, f"split{s}.pkl")
@@ -169,11 +181,11 @@ def main():
         g = f if nm.startswith("fold") else int(nm[5])
         want = {}
         for i, it in enumerate(items[f]):
-            if it["role"] in roles and ex[it["study"]]["efold"] == g:
+            if a.mode == "outer" or (it["role"] in roles and ex[it["study"]]["efold"] == g):
                 want.setdefault(it["study"], []).append(i)
         p = nnUNetPredictor(use_mirroring=False, device=torch.device("cuda", 0), verbose=False)
         p.initialize_from_trained_model_folder(RES, use_folds=(s,), checkpoint_name=a.checkpoint)
-        net = p.network.eval()
+        net = p.network.to("cuda").eval()
         out, gland, t0 = {}, {}, time.time()
         for study, idx in sorted(want.items()):
             key = f"{ex[study]['patient']}_{study}"
@@ -196,10 +208,10 @@ def main():
         pickle.dump({"f": f, "items": out, "gland": gland, "s_per_exam": (time.time() - t0) / max(1, len(want))},
                     open(op, "wb"))
         print(f"split {s} {nm}: {len(want)} exams, {(time.time() - t0) / max(1, len(want)):.2f} s/exam", flush=True)
-    if all(os.path.exists(os.path.join(tmp, f"split{s}.pkl")) for s in range(25)):
+    if all(os.path.exists(os.path.join(tmp, f"split{s}.pkl")) for s in range(nsplit)):
         arr = {f: np.full((len(items[f]), 2 * C), np.nan, np.float32) for f in range(5)}
         gl = {f: {} for f in range(5)}
-        for s in range(25):
+        for s in range(nsplit):
             r = pickle.load(open(os.path.join(tmp, f"split{s}.pkl"), "rb"))
             for i, v in r["items"].items():
                 arr[r["f"]][i] = v
@@ -209,8 +221,8 @@ def main():
                 gl[r["f"]].update(r["gland"])  # database / validation exams of fold f: nested model
         for f in range(5):
             assert not np.isnan(arr[f]).any(), f
-            np.save(os.path.join(a.items, f"nnunet_fold{f}.npy"), arr[f])
-        pickle.dump(gl, open(os.path.join(a.items, "nnunet_gland.pkl"), "wb"))
+            np.save(os.path.join(a.items, f"{tag}_fold{f}.npy"), arr[f])
+        pickle.dump(gl, open(os.path.join(a.items, f"{tag}_gland.pkl"), "wb"))
         print(f"done {time.time() - t_all:.0f}s")
 
 
