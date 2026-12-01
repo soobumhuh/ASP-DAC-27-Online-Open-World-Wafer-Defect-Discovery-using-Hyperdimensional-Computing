@@ -186,6 +186,9 @@ def main():
     ap.add_argument("--perchan", default="/data/hvdb/fe/resnet_l2_perchan.npy")
     ap.add_argument("--workers", type=int, default=24)
     ap.add_argument("--folds", default="0,1,2,3,4")
+    ap.add_argument("--loco", default="", help="comma-separated held-out centres (e.g. PCNN,RUMC,ZGT): items from the "
+                    "best_sota leave-one-centre-out maps instead of the CV folds -> loco_<C>.pkl (query = centre C from "
+                    "loco_<C>, val = loco_<C> validation exams, db = centre D != C from locoin_<C>_<D>)")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     cfg = load_config(a.config)
@@ -228,12 +231,16 @@ def main():
         pickle.dump(meta, open(meta_p, "wb"))
         print(f"fixed regions: {sum(len(v) for v in fixed.values())} in {time.time() - t0:.0f}s", flush=True)
     G["fixed"] = meta["fixed"]
-    for f in [int(x) for x in a.folds.split(",")]:
-        p = os.path.join(a.out, f"fold{f}.pkl")
+    units = [(c, f"loco_{c}.pkl", [("query", f"loco_{c}", "test", None), ("val", f"loco_{c}", "val", None)]
+              + [("db", f"locoin_{c}_{e}", "test", e) for e in ("PCNN", "RUMC", "ZGT") if e != c])
+             for c in a.loco.split(",")] if a.loco else \
+        [(int(x), f"fold{x}.pkl", None) for x in a.folds.split(",")]
+    for f, fname, sets_ in units:
+        p = os.path.join(a.out, fname)
         if os.path.exists(p):
             continue
-        sets = [("query", f"fold{f}", "test", None), ("val", f"fold{f}", "val", None)] + \
-               [("db", f"nest{f}{g}", "test", g) for g in range(5) if g != f]
+        sets = sets_ or [("query", f"fold{f}", "test", None), ("val", f"fold{f}", "val", None)] + \
+            [("db", f"nest{f}{g}", "test", g) for g in range(5) if g != f]
         items, cont = [], []
         for role, split, part, g in sets:
             t1 = time.time()

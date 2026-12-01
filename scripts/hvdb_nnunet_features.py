@@ -27,6 +27,8 @@ import numpy as np
 
 RES = "/data/auroc/nnunet/results/Dataset503_PicaiLesionsNested/nnUNetTrainerCELoss_250epochs__nnUNetPlans__3d_fullres"
 PRE = "/data/auroc/nnunet/preprocessed/Dataset503_PicaiLesionsNested"
+RES_LOCO = "/data/hvdb/nnunet/results/Dataset504_PicaiLesionsLOCO/nnUNetTrainerCELoss_250epochs__nnUNetPlans__3d_fullres"
+PRE_LOCO = "/data/hvdb/nnunet/preprocessed/Dataset504_PicaiLesionsLOCO"
 
 
 BX = {}
@@ -139,11 +141,12 @@ def main():
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--splits", default="all")
     ap.add_argument("--checkpoint", default="checkpoint_final.pth")
-    ap.add_argument("--mode", default="nested", choices=["nested", "outer"],
+    ap.add_argument("--mode", default="nested", choices=["nested", "outer", "loco"],
                     help="nested: query items from fold<f>, database / validation items from nest<f><g> (independently "
                          "trained networks, so feature channels are not aligned across splits); outer: every item of "
                          "outer fold f from the single detector fold<f> (trained without fold f; the database items "
-                         "are its training data) -> nnunet1_*")
+                         "are its training data) -> nnunet1_*; loco: every item of loco_<C>.pkl from the Dataset504 "
+                         "detector trained without centre C (hvdb_loco_dataset.py) -> nnunetL_fold<C>.npy")
     a = ap.parse_args()
     if a.make_boxes:
         return make_boxes(a)
@@ -155,20 +158,23 @@ def main():
     PR.recursive_find_trainer_class_by_name = lambda n, *a_: nnUNetTrainerCELoss if n == "nnUNetTrainerCELoss_250epochs" \
         else _find(n, *a_)
     nnUNetPredictor = PR.nnUNetPredictor
-    names = json.load(open(os.path.join(PRE, "split_names.json")))
+    res = RES_LOCO if a.mode == "loco" else RES
+    names = json.load(open(os.path.join(PRE_LOCO if a.mode == "loco" else PRE, "split_names.json")))
     plans = json.load(open(os.path.join(PRE, "nnUNetPlans.json")))["configurations"]["3d_fullres"]
     patch = plans["patch_size"]
     strides = plans["architecture"]["arch_kwargs"]["strides"]
     stride = tuple(int(np.prod([s[ax] for s in strides[:3]])) for ax in range(3))  # decoder stage 3 = encoder stage 2
     C = plans["architecture"]["arch_kwargs"]["features_per_stage"][2]
     boxes = pickle.load(open(a.boxes, "rb"))
-    items = {f: pickle.load(open(os.path.join(a.items, f"fold{f}.pkl"), "rb"))["items"] for f in range(5)}
+    keys = ["PCNN", "RUMC", "ZGT"] if a.mode == "loco" else list(range(5))
+    items = {f: pickle.load(open(os.path.join(a.items, f"loco_{f}.pkl" if a.mode == "loco" else f"fold{f}.pkl"), "rb"))["items"]
+             for f in keys}
     meta = pickle.load(open(os.path.join(a.items, "fixed.pkl"), "rb"))
     ex = meta["exams"]
-    tag = "nnunet" if a.mode == "nested" else "nnunet1"
+    tag = {"nested": "nnunet", "outer": "nnunet1", "loco": "nnunetL"}[a.mode]
     tmp = os.path.join(a.items, f"{tag}_tmp")
     os.makedirs(tmp, exist_ok=True)
-    nsplit = 25 if a.mode == "nested" else 5
+    nsplit = {"nested": 25, "outer": 5, "loco": 3}[a.mode]
     todo = range(nsplit) if a.splits == "all" else [int(s) for s in a.splits.split(",")]
     t_all = time.time()
     for s in todo:
@@ -176,15 +182,15 @@ def main():
         if os.path.exists(op):
             continue
         nm = names[s]
-        f = int(nm[-1]) if nm.startswith("fold") else int(nm[4])
+        f = nm[5:] if a.mode == "loco" else int(nm[-1]) if nm.startswith("fold") else int(nm[4])
         roles = ("query",) if nm.startswith("fold") else ("db", "val")
-        g = f if nm.startswith("fold") else int(nm[5])
+        g = f if nm.startswith(("fold", "loco")) else int(nm[5])
         want = {}
         for i, it in enumerate(items[f]):
-            if a.mode == "outer" or (it["role"] in roles and ex[it["study"]]["efold"] == g):
+            if a.mode in ("outer", "loco") or (it["role"] in roles and ex[it["study"]]["efold"] == g):
                 want.setdefault(it["study"], []).append(i)
         p = nnUNetPredictor(use_mirroring=False, device=torch.device("cuda", 0), verbose=False)
-        p.initialize_from_trained_model_folder(RES, use_folds=(s,), checkpoint_name=a.checkpoint)
+        p.initialize_from_trained_model_folder(res, use_folds=(s,), checkpoint_name=a.checkpoint)
         net = p.network.to("cuda").eval()
         out, gland, t0 = {}, {}, time.time()
         for study, idx in sorted(want.items()):
@@ -209,8 +215,8 @@ def main():
                     open(op, "wb"))
         print(f"split {s} {nm}: {len(want)} exams, {(time.time() - t0) / max(1, len(want)):.2f} s/exam", flush=True)
     if all(os.path.exists(os.path.join(tmp, f"split{s}.pkl")) for s in range(nsplit)):
-        arr = {f: np.full((len(items[f]), 2 * C), np.nan, np.float32) for f in range(5)}
-        gl = {f: {} for f in range(5)}
+        arr = {f: np.full((len(items[f]), 2 * C), np.nan, np.float32) for f in keys}
+        gl = {f: {} for f in keys}
         for s in range(nsplit):
             r = pickle.load(open(os.path.join(tmp, f"split{s}.pkl"), "rb"))
             for i, v in r["items"].items():
@@ -219,7 +225,7 @@ def main():
                 gl[r["f"]].update(r["gland"])  # query exams: outer model
             else:
                 gl[r["f"]].update(r["gland"])  # database / validation exams of fold f: nested model
-        for f in range(5):
+        for f in keys:
             assert not np.isnan(arr[f]).any(), f
             np.save(os.path.join(a.items, f"{tag}_fold{f}.npy"), arr[f])
         pickle.dump(gl, open(os.path.join(a.items, f"{tag}_gland.pkl"), "wb"))
