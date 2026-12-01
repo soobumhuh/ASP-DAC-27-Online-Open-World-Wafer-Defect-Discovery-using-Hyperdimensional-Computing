@@ -106,6 +106,7 @@ def main():
     ap.add_argument("--alpha", type=float, default=0.5)
     ap.add_argument("--subset", default="", help="comma list of study ids for a subset row (e.g. Prostate158 test)")
     ap.add_argument("--n", type=int, default=1000)
+    ap.add_argument("--empty_fallback", action="store_true", help="retry extraction with smaller minvox when empty")
     ap.add_argument("--keymap", default="", help="json {key: {'study_id': ...}} for sets other than Prostate158")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
@@ -123,7 +124,7 @@ def main():
     test = M.ensemble([{"val": {}, "test": x} for x in ms])["test"] if len(ms) > 1 else ms[0]
     ref = ensemble_maps(cfg, "final")["val"]  # PI-CAI validation maps of the final model (calibration)
     pp, rc, w = cfg["extraction"], cfg["rescorer"], cfg["run"]["workers"]
-    ext = X.extract(test, ref, pp, d, w)
+    ext = X.extract(test, ref, {**pp, "empty_fallback": a.empty_fallback}, d, w)
     # re-scorer on the out-of-fold PI-CAI candidates of the five CV fold models
     dp = D.load_slices(cfg["paths"]["slices"])
     if cfg["paths"].get("adc_raw"):

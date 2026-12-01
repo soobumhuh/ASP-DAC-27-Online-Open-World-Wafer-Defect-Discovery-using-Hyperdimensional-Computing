@@ -90,10 +90,18 @@ def cases(root=ROOT):
     return out
 
 
-def hbv_and_adc(s):
-    """(b=1400 image, ADC um^2/s) on the DWI grid; extrapolated from the nearest shell if 1400 was not acquired."""
-    dw = vol(s, "DWI_vol_preprocessed_averaged")
-    adc = np.asarray(vol(s, "conventional_ADC_map").imgs, np.float64)
+DWI = {"fwd": ("DWI_vol_preprocessed_averaged", "conventional_ADC_map"),  # forward phase-encode acquisition
+       "meanfr": ("meanFwdRev_DWI_vol_preprocessed_averaged", "meanFwdRev_conventional_ADC_map")}  # fwd+rev mean
+DWI_KIND = os.environ.get("LISS_DWI", "fwd")
+
+
+def hbv_and_adc(s, kind=None):
+    """(b=1400 image, ADC um^2/s) on the DWI grid; extrapolated from the nearest shell if 1400 was not acquired.
+    kind 'fwd' (default) or 'meanfr' (mean of the forward and reverse phase-encode volumes, the RSI pipeline's
+    distortion-corrected average); env LISS_DWI sets the default."""
+    dn, an = DWI[kind or DWI_KIND]
+    dw = vol(s, dn)
+    adc = np.asarray(vol(s, an).imgs, np.float64)
     shells = sorted(set(bvals(s).tolist()))
     imgs = np.asarray(dw.imgs, np.float64)
     assert imgs.shape[-1] == len(shells), (s, imgs.shape, shells)
@@ -167,7 +175,8 @@ def nnunet_in(a):
             sitk.WriteImage(im, os.path.join(a.out, f"{key}_{i:04d}.nii.gz"))
         meta[key] = {"study_id": sid, "series": s, "hbv": how}
         print(key, os.path.basename(s), how, t2.GetSize(), flush=True)
-    json.dump(meta, open(os.path.join(WORK, "keymap.json"), "w"), indent=1)
+    km = os.path.join(WORK, "keymap.json" if DWI_KIND == "fwd" else f"keymap_{DWI_KIND}.json")
+    json.dump(meta, open(km, "w"), indent=1)
 
 
 def build(a):
@@ -223,6 +232,39 @@ def build(a):
     print("saved", a.out, len(arr["patient_id"]), "slices,", len(np.unique(arr["study_id"])), "exams")
 
 
+def nmi(a, b, bins=32):
+    h, _, _ = np.histogram2d(a, b, bins)
+    p = h / h.sum()
+    px, py = p.sum(1), p.sum(0)
+    ent = lambda q: -np.sum(q[q > 0] * np.log(q[q > 0]))
+    return (ent(px) + ent(py)) / ent(p)
+
+
+def align(a):
+    """Label-free T2W-DWI alignment per exam: normalised mutual information of T2W vs the b = 0 image, inside the
+    export's prostate contour dilated by ~5 mm in-plane, for each DWI kind (higher = better aligned)."""
+    import SimpleITK as sitk
+    from scipy.ndimage import binary_dilation
+    rows = []
+    for key, sid, s in cases():
+        t2 = t2_image(s)
+        pc = D.on_grid(to_sitk(vol(s, "prostate_contour_T2_space")), t2, True) > 0.5
+        sp = t2.GetSpacing()
+        roi = binary_dilation(pc, np.ones((3, int(10 / sp[1]) | 1, int(10 / sp[0]) | 1), bool))
+        t = sitk.GetArrayFromImage(t2)[roi]
+        r = {"key": key}
+        for kind, (dn, _) in DWI.items():
+            dw = vol(s, dn)
+            b0 = D.on_grid(to_sitk(dw, np.asarray(dw.imgs)[..., 0]), t2, False)[roi]
+            r[kind] = round(float(nmi(t, b0)), 4)
+        rows.append(r)
+        print(r, flush=True)
+    with open(a.out, "w", newline="") as f:
+        w = csv.DictWriter(f, list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+
+
 def compare(a):
     """Per exam: our segmenter vs the export's prostate contour (Dice, volumes) and max RSIrs inside each."""
     import SimpleITK as sitk
@@ -252,10 +294,10 @@ def compare(a):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("stage", choices=["inventory", "nnunet_in", "build", "compare"])
+    ap.add_argument("stage", choices=["inventory", "nnunet_in", "build", "compare", "align"])
     ap.add_argument("--out", required=True)
     ap.add_argument("--nnunet_in", default=os.path.join(WORK, "nnunet_in"))
     ap.add_argument("--seg", default=os.path.join(WORK, "seg"))
     ap.add_argument("--labels", default=os.path.join(WORK, "labels"))
     a = ap.parse_args()
-    {"inventory": inventory, "nnunet_in": nnunet_in, "build": build, "compare": compare}[a.stage](a)
+    {"inventory": inventory, "nnunet_in": nnunet_in, "build": build, "compare": compare, "align": align}[a.stage](a)
