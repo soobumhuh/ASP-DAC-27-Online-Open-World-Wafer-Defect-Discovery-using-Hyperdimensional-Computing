@@ -74,20 +74,20 @@ def tiles(n, p, align):
     return sorted({int(round(s / align) * align) if int(round(s / align) * align) <= n - p else n - p for s in st})
 
 
-def features(net, x, patch, stride, C, torch):
+def features(net, x, patch, stride, C, torch, device="cuda"):
     """x (3, Z, Y, X) -> averaged decoder-stage features (C, ceil(Z/sz), ceil(Y/sy), ceil(X/sx))."""
     pad = [max(0, p - n) for p, n in zip(patch, x.shape[1:])]
     x = np.pad(x, [(0, 0)] + [(0, q) for q in pad])
     shp = [int(np.ceil(n / s)) for n, s in zip(x.shape[1:], stride)]
-    acc = torch.zeros((C, *shp), device="cuda")
-    cnt = torch.zeros(shp, device="cuda")
+    acc = torch.zeros((C, *shp), device=device)
+    cnt = torch.zeros(shp, device=device)
     grab = {}
     h = net.decoder.stages[3].register_forward_hook(lambda m, i, o: grab.__setitem__("f", o))
     for z in tiles(x.shape[1], patch[0], stride[0]):
         for y in tiles(x.shape[2], patch[1], stride[1]):
             for xx in tiles(x.shape[3], patch[2], stride[2]):
-                t = torch.from_numpy(x[None, :, z:z + patch[0], y:y + patch[1], xx:xx + patch[2]]).cuda()
-                with torch.no_grad(), torch.autocast("cuda", dtype=torch.float16):
+                t = torch.from_numpy(x[None, :, z:z + patch[0], y:y + patch[1], xx:xx + patch[2]]).to(device)
+                with torch.no_grad(), torch.autocast(device, dtype=torch.float16 if device == "cuda" else torch.bfloat16):
                     net(t)
                 f = grab["f"][0].float()
                 zs, ys, xs = z // stride[0], y // stride[1], xx // stride[2]
