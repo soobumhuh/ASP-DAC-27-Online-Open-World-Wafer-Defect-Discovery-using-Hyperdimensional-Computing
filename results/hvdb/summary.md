@@ -389,3 +389,25 @@ best_sota model-level LOCO (pipeline retrained without the centre), native poole
 | content_A1+record_loco_w | 0.655 | 0.468 | 0.842 | -0.000 [-0.022, +0.021] |
 | record_loco | 0.635 | 0.438 | 0.831 | -0.020 [-0.036, -0.004] |
 | record_loco_w | 0.636 | 0.438 | 0.833 | -0.020 [-0.035, -0.003] |
+
+---
+
+# Round 5: model-level leave-one-centre-out and external Prostate158
+
+Model-level LOCO: three csPCa nnU-Net detectors retrained without each PI-CAI centre (Dataset504, PI-CAI only, 250 epochs CE; held-out centre in neither training nor validation; checkpoint_final), GPU 3 4.4 h wall + 15 min feature extraction. Query = held-out centre's candidates from best_sota's loco_<C> maps; database = the other two centres' candidates from locoin_<C>_<D> maps; A1 content from the detector trained without C for both; frozen settings (D 2048, k 40, w 0.25, clinical seed 0). Native picai_eval, paired bootstrap over exams (1,000 draws).
+
+| run | pooled PI-CAI | AP | AUROC | Δ PI-CAI vs best_sota LOCO [95% CI] | PCNN | RUMC | ZGT |
+|---|---|---|---|---|---|---|---|
+| best_sota (model-level LOCO) | 0.612 | 0.422 | 0.803 | - | 0.553 | 0.636 | 0.665 |
+| record only | 0.599 | 0.396 | 0.802 | -0.013 [-0.027, +0.001] | 0.540 | 0.619 | 0.647 |
+| content_A1+record | 0.610 | 0.409 | 0.810 | -0.003 [-0.023, +0.018] | 0.551 | 0.611 | 0.678 |
+
+External Prostate158 (158 exams, reader 1, image only; best_sota's frozen candidates; A1 content from the five PI-CAI fold detectors, CPU inference; neighbour scores averaged over the five fold databases; k 40):
+
+| run | PI-CAI | AP | AUROC | Δ PI-CAI vs best_sota [95% CI] |
+|---|---|---|---|---|
+| best_sota | 0.581 | 0.331 | 0.832 | +0.000 [+0.000, +0.000] |
+| record | 0.585 | 0.352 | 0.817 | +0.003 [-0.020, +0.026] |
+| content_A1+record | 0.585 | 0.349 | 0.820 | +0.003 [-0.035, +0.041] |
+
+Verdict: content_A1+record is not promoted. It ties best_sota under model-level LOCO and on Prostate158, after a non-significant +0.015 in CV; best_sota stays the main model.
