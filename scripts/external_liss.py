@@ -34,7 +34,7 @@ import numpy as np
 import _path  # noqa: F401
 from mri_hdc import data as D
 
-ROOT = "/data/liss/imagined_export"
+ROOT = os.environ.get("LISS_ROOT", "/data/liss_deid/imagined_export")  # de-identified copy (scripts/deid_liss.py)
 WORK = "/data/liss_work"
 SID_BASE = 8000000
 PREF = [r"RSI_TE_[Ss]hort$", r"RSI_TE_[Ss]hort_interp$", r"RSI_ep2d_advdiff_bval0-600-1200-1800$",
@@ -175,7 +175,7 @@ def nnunet_in(a):
             sitk.WriteImage(im, os.path.join(a.out, f"{key}_{i:04d}.nii.gz"))
         meta[key] = {"study_id": sid, "series": s, "hbv": how}
         print(key, os.path.basename(s), how, t2.GetSize(), flush=True)
-    km = os.path.join(WORK, "keymap.json" if DWI_KIND == "fwd" else f"keymap_{DWI_KIND}.json")
+    km = os.path.join(os.path.dirname(os.path.abspath(a.out)), f"keymap_{DWI_KIND}.json")
     json.dump(meta, open(km, "w"), indent=1)
 
 
