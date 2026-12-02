@@ -54,3 +54,27 @@ Features: nnunetL (Dataset504 detector trained without the held-out centre); con
 Caveats: ISUP-1 class is a proxy (PI-CAI has no ISUP-1 outlines); n of GT queries 467; external sets small (Liss n = 28); A1 features of the CV come from per-fold detectors (A1 convention).
 
 Gallery (private artifact): https://claude.ai/artifact/XKd5qGLGzmyRM9AUmcubdE
+
+---
+
+# Round 9: cross-fitted database embeddings + regularisation
+
+Pre-specified: A1 input only; inside each outer training set one head per database fold, trained on the other database folds with identical initial weights and batch order; a database item is embedded by the head that left its fold out, queries / validation / external exams by the mean of the heads' pre-sign outputs. Regularisation searched on inner folds only (13 configurations: weight decay, dropout, MLP vs linear head, epochs, soft ordinal positives, feature noise, half trained / half random-projection bits, plain vs cross-centre positives); inner metric = mean of cross-centre GT-lesion mAP and candidate-scoring AP (20-NN vote) on the held-out inner fold. Prostate158 and Liss were not used for any choice. CPU only (~15 min training).
+
+Chosen in every fold: linear head, dropout 0.3, feature noise 0.2, 10 epochs, half trained / half random-projection bits (soft positives in 3 folds, cross-centre positives in 2). The inner search picked the most regularised setting, closest to random projection.
+
+| test (out-of-fold) | random projection | Round 8 head | Round 9 cross-fit | Δ Round 9 − random [95% CI] |
+|---|---|---|---|---|
+| lesion mAP | 0.519 | 0.651 | 0.542 | +0.022 [+0.016, +0.030] |
+| lesion p@10 | 0.567 | 0.643 | 0.583 | +0.016 [+0.005, +0.028] |
+| cross-centre-only mAP | 0.499 | 0.649 | 0.525 | +0.026 [+0.019, +0.033] |
+| same-centre share of 10 neighbours (base 0.41) | 0.518 | 0.418 | 0.527 | +0.008 [-0.006, +0.023] |
+| grade Spearman | 0.247 | 0.224 | 0.254 | |
+| head-level LOCO mAP | 0.473 | 0.518 | 0.459 | -0.013 [-0.019, -0.008] |
+| T7 PI-CAI from neighbours (+record; best_sota 0.655) | 0.670 | 0.562 | 0.666 | -0.004 [-0.011, +0.003] |
+| Prostate158 patient AUROC (image vector only) | 0.779 | 0.618 | 0.788 | +0.010 [-0.015, +0.033] |
+| Prostate158, + record | 0.819 | 0.711 | 0.822 | +0.003 [-0.021, +0.025] |
+| Liss patient AUROC (n 28; image vector only) | 0.682 | 0.655 | 0.660 | -0.021 [-0.152, +0.103] |
+| Liss, + record | 0.727 | 0.652 | 0.738 | +0.011 [-0.071, +0.078] |
+
+Verdict: cross-fitting plus regularisation removes the damage (scoring and external transfer are back at the random-projection level: T7 0.666 vs 0.670, Prostate158 0.788 vs 0.779) but also removes most of the benefit: retrieval improves only slightly (mAP +0.022, cross-centre mAP +0.026), the centre-blindness is gone, and head-level LOCO retrieval is slightly worse (-0.013). The inner search chose the setting closest to random projection, i.e. on this data the grade-trained part does not generalise to new regions beyond what generic features give. Not proposed as enc-v2: the gain is too small and does not hold across centres. Recommended use: two separate fields - random projection (store v1) for scoring and search, the Round-8 head only as an optional 'similar lesions' lookup with its limits stated. Store v1 unchanged.

@@ -72,9 +72,9 @@ class GRL(torch.autograd.Function):
 
 
 class Head(nn.Module):
-    def __init__(self, din, n_centre):
+    def __init__(self, din, n_centre, dropout=0.0):
         super().__init__()
-        self.f = nn.Sequential(nn.Linear(din, 512), nn.GELU(), nn.Linear(512, D))
+        self.f = nn.Sequential(nn.Dropout(dropout), nn.Linear(din, 512), nn.GELU(), nn.Dropout(dropout), nn.Linear(512, D))
         self.c = nn.Sequential(nn.Linear(D, 64), nn.GELU(), nn.Linear(64, n_centre))
 
     def forward(self, x):
@@ -90,8 +90,8 @@ def train_head(X, y, cen, cfg, seed=0, threads=16):
     cu = np.unique(cen)
     ci = np.searchsorted(cu, cen)
     yt, ct = torch.tensor(y), torch.tensor(ci)
-    m = Head(X.shape[1], len(cu))
-    opt = torch.optim.AdamW(m.parameters(), lr=1e-3, weight_decay=1e-4)
+    m = Head(X.shape[1], len(cu), cfg.get("dropout", 0.0))
+    opt = torch.optim.AdamW(m.parameters(), lr=1e-3, weight_decay=cfg.get("wd", 1e-4))
     B, n = 256, len(X)
     steps = max(1, n // B)
     by_c = [np.where(ci == k)[0] for k in range(len(cu))]
