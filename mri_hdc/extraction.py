@@ -50,10 +50,15 @@ def _extract(item):
     p = _PP
     prob = probability(c["map"], off, temp, qgrid, p)
     thr = p["mode"] if p["mode"] in ("dynamic", "dynamic-fast") else float(p["mode"])
-    _, conf, idx = extract_lesion_candidates(prob, threshold=thr, min_voxels_detection=int(p["minvox"]),
-                                             num_lesions_to_extract=int(p["nles"]),
-                                             dynamic_threshold_factor=float(p["factor"]),
-                                             remove_adjacent_lesion_candidates=bool(p["adj"]))
+    # empty_fallback: an exam whose peak blob is below minvox would get no candidate (score 0); retry with smaller
+    # minimum sizes (1 of 1,500 PI-CAI OOF exams is affected, a csPCa-negative one). Off by default.
+    for mv in [int(p["minvox"])] + ([10, 1] if p.get("empty_fallback") else []):
+        _, conf, idx = extract_lesion_candidates(prob, threshold=thr, min_voxels_detection=mv,
+                                                 num_lesions_to_extract=int(p["nles"]),
+                                                 dynamic_threshold_factor=float(p["factor"]),
+                                                 remove_adjacent_lesion_candidates=bool(p["adj"]))
+        if len(conf):
+            break
     gt, _ = ndimage.label(c["lesion"] > 0)
     ring_st = np.ones((1, 7, 7), bool)  # 3 px in-plane ring
     cands, dist, zb = [], None, None
