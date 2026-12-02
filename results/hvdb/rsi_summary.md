@@ -26,10 +26,12 @@ Zone-filtered 40-NN TP vote with prior (the CV T7 setting), content standardised
 |---|---|---|
 | best_sota (round 2) | 0.786 [0.589, 0.950] | - |
 | PI-CAI HVDB, record | 0.797 [0.614, 0.956] | +0.011 [-0.119, +0.151] |
-| PI-CAI HVDB, record+content | 0.778 [0.594, 0.938] | -0.008 [-0.123, +0.115] |
+| PI-CAI HVDB, record+content | 0.746 [0.544, 0.922] | -0.040 [-0.187, +0.119] |
 
 ## Reading
 
 - RSIrs as a hypervector channel does not help: record + RSIrs and RSIrs-only neighbour votes are below record only (and RSIrs-only is below chance), while the plain max-RSIrs scalar remains the strongest single Liss score (0.749). Neighbour votes over 27 exams are too few for an RSIrs similarity space to carry the label; a scalar threshold uses the RSIrs signal directly.
 - Searching the PI-CAI database from Liss candidates (record only) gives 0.797, the same as best_sota's 0.786: the retrieval scorer transfers to the UCSD data as well as the prototype re-scorer, but no better.
 - Caveats: n = 28 (17 csPCa), CIs span ~0.4; GG0 almost all in one acquisition batch (larger glands, older protocol), so any score correlated with batch looks good; no PSA; one GG4 exam relies on the fallback candidate. Nothing here was tuned on labels (k = 5 and k = 40 fixed in advance).
+
+Correction (2026-12-02): the first version compared Liss and PI-CAI content vectors with different channel orderings; fixed (to_picai), record+content cross-dataset AUROC 0.778 -> 0.746. Record-only and within-Liss numbers unchanged.

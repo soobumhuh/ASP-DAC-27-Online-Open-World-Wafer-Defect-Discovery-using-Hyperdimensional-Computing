@@ -190,6 +190,13 @@ def feats(a):
     pickle.dump(out, open(f"{OUT}/feats.pkl", "wb"))
 
 
+def to_picai(x):
+    """Liss pooled content is channel-major [ch][mean 128, max 128]; the PI-CAI items (hvdb_build.content) are
+    [means of the 3 channels, maxes of the 3 channels]. Reorder before comparing with PI-CAI items."""
+    x = np.asarray(x).reshape(3, 256)
+    return np.concatenate([x[:, :128].ravel(), x[:, 128:].ravel()])
+
+
 def evaluate(a):
     import hvdb_eval as V
     from mri_hdc import hvdb as H, rescorer as RS
@@ -281,7 +288,7 @@ def evaluate(a):
                 sc[s] = 0.0
                 continue
             Pq_rec = H.pack(H.encode_record(re, cf))
-            Pq = Pq_rec if v == "record" else np.concatenate([H.pack(ce.encode(np.stack(Fe[s]["cand_content"]))), Pq_rec], 1)
+            Pq = Pq_rec if v == "record" else np.concatenate([H.pack(ce.encode(np.stack([to_picai(x) for x in Fe[s]["cand_content"]]))), Pq_rec], 1)
             dist = H.HammingIndex(Pdb[v]).dist(Pq).astype(float)
             sc[s] = float(V.knn_scores(dist, yd, np.array([f["zone"] for f in cf]), zd, 40, prior).max())
         cross[v] = sc
