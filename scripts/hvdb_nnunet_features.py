@@ -147,6 +147,9 @@ def main():
                          "outer fold f from the single detector fold<f> (trained without fold f; the database items "
                          "are its training data) -> nnunet1_*; loco: every item of loco_<C>.pkl from the Dataset504 "
                          "detector trained without centre C (hvdb_loco_dataset.py) -> nnunetL_fold<C>.npy")
+    ap.add_argument("--results", default="", help="override the trained-model folder (e.g. the Dataset505 1,000-epoch detectors) "
+                    "for --mode outer; fold<f> of that folder is used for outer fold f")
+    ap.add_argument("--tag", default="", help="output prefix override (e.g. nnunet505)")
     a = ap.parse_args()
     if a.make_boxes:
         return make_boxes(a)
@@ -158,7 +161,7 @@ def main():
     PR.recursive_find_trainer_class_by_name = lambda n, *a_: nnUNetTrainerCELoss if n == "nnUNetTrainerCELoss_250epochs" \
         else _find(n, *a_)
     nnUNetPredictor = PR.nnUNetPredictor
-    res = RES_LOCO if a.mode == "loco" else RES
+    res = a.results or (RES_LOCO if a.mode == "loco" else RES)
     names = json.load(open(os.path.join(PRE_LOCO if a.mode == "loco" else PRE, "split_names.json")))
     plans = json.load(open(os.path.join(PRE, "nnUNetPlans.json")))["configurations"]["3d_fullres"]
     patch = plans["patch_size"]
@@ -171,7 +174,7 @@ def main():
              for f in keys}
     meta = pickle.load(open(os.path.join(a.items, "fixed.pkl"), "rb"))
     ex = meta["exams"]
-    tag = {"nested": "nnunet", "outer": "nnunet1", "loco": "nnunetL"}[a.mode]
+    tag = a.tag or {"nested": "nnunet", "outer": "nnunet1", "loco": "nnunetL"}[a.mode]
     tmp = os.path.join(a.items, f"{tag}_tmp")
     os.makedirs(tmp, exist_ok=True)
     nsplit = {"nested": 25, "outer": 5, "loco": 3}[a.mode]
