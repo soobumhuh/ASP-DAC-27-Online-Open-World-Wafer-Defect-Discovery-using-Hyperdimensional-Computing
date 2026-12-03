@@ -1,0 +1,17 @@
+{
+ "agreement": {
+  "n": 1473,
+  "spearman": 0.9069871983416671,
+  "median_ratio_ours_over_marksheet": 1.0029818181818182,
+  "iqr_ratio": [
+   0.8611770870737407,
+   1.150564452422006
+  ]
+ },
+ "coverage": {
+  "psad_before": 1049,
+  "psad_after": 1467,
+  "from_marksheet_volume": 399,
+  "from_our_volume": 19
+ }
+}
