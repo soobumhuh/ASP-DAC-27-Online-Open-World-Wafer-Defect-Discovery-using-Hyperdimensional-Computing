@@ -149,6 +149,8 @@ def main():
                          "detector trained without centre C (hvdb_loco_dataset.py) -> nnunetL_fold<C>.npy")
     ap.add_argument("--results", default="", help="override the trained-model folder (e.g. the Dataset505 1,000-epoch detectors) "
                     "for --mode outer; fold<f> of that folder is used for outer fold f")
+    ap.add_argument("--device", default="cuda", help="cuda or cpu (inference only)")
+    ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--tag", default="", help="output prefix override (e.g. nnunet505)")
     a = ap.parse_args()
     if a.make_boxes:
@@ -158,8 +160,10 @@ def main():
     import nnunetv2.inference.predict_from_raw_data as PR
     from nnunetv2.training.nnUNetTrainer.variants.loss.nnUNetTrainerCELoss import nnUNetTrainerCELoss
     _find = PR.recursive_find_trainer_class_by_name  # the 250-epoch CE trainer only changes num_epochs
+    from nnunetv2.training.nnUNetTrainer.nnUNetTrainer import nnUNetTrainer
+    # custom trainers only change epochs / loss; any nnUNetTrainer builds the same network for inference
     PR.recursive_find_trainer_class_by_name = lambda n, *a_: nnUNetTrainerCELoss if n == "nnUNetTrainerCELoss_250epochs" \
-        else _find(n, *a_)
+        else nnUNetTrainer if n == "nnUNetTrainerFocalCE_1000epochs" else _find(n, *a_)
     nnUNetPredictor = PR.nnUNetPredictor
     res = a.results or (RES_LOCO if a.mode == "loco" else RES)
     names = json.load(open(os.path.join(PRE_LOCO if a.mode == "loco" else PRE, "split_names.json")))
@@ -192,16 +196,17 @@ def main():
         for i, it in enumerate(items[f]):
             if a.mode in ("outer", "loco") or (it["role"] in roles and ex[it["study"]]["efold"] == g):
                 want.setdefault(it["study"], []).append(i)
-        p = nnUNetPredictor(use_mirroring=False, device=torch.device("cuda", 0), verbose=False)
+        torch.set_num_threads(a.threads)
+        p = nnUNetPredictor(use_mirroring=False, device=torch.device(a.device, 0) if a.device == "cuda" else torch.device("cpu"), verbose=False)
         p.initialize_from_trained_model_folder(res, use_folds=(s,), checkpoint_name=a.checkpoint)
-        net = p.network.to("cuda").eval()
+        net = p.network.to(a.device).eval()
         out, gland, t0 = {}, {}, time.time()
         for study, idx in sorted(want.items()):
             key = f"{ex[study]['patient']}_{study}"
             x = np.asarray(blosc2.open(os.path.join(PRE, "nnUNetPlans_3d_fullres", f"{key}.b2nd"))[:], np.float32)
             props = pickle.load(open(os.path.join(PRE, "nnUNetPlans_3d_fullres", f"{key}.pkl"), "rb"))
             props["shape_after_resampling"] = x.shape[1:]
-            F = features(net, x, patch, stride, C, torch)
+            F = features(net, x, patch, stride, C, torch, device=a.device)
             fs = F.shape[1:]
             for i in idx:
                 w, core = region_cells(items[f][i]["mask"], boxes[key], props, stride, fs)
