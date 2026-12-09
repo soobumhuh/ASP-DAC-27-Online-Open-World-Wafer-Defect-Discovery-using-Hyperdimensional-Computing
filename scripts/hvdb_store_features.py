@@ -28,6 +28,10 @@ STORE = "/data/hvdb/store"
 FRONT_END = {"name": "nnunet503_fold0_dec3", "dataset": "Dataset503_PicaiLesionsNested", "split": 0,
              "trainer": "nnUNetTrainerCELoss_250epochs", "checkpoint": "checkpoint_final.pth", "layer": "decoder.stages[3]",
              "pool": "mean + core max", "dims": 256}
+FRONT_END_V2 = {"name": "nnunet505_fold0_dec3", "dataset": "Dataset505_PicaiLesionsUp", "split": 0,
+                "trainer": "nnUNetTrainerFocalCE_1000epochs", "checkpoint": "checkpoint_final.pth",
+                "layer": "decoder.stages[3]", "pool": "mean + core max", "dims": 256}
+RES_V2 = "/data/auroc/up/nnunet/results/Dataset505_PicaiLesionsUp/nnUNetTrainerFocalCE_1000epochs__nnUNetPlans__3d_fullres"
 
 
 def cell_map(shape, box, props, stride, fshape):
@@ -62,7 +66,14 @@ def main():
     ap.add_argument("--nshard", type=int, default=1)
     ap.add_argument("--threads", type=int, default=8)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--front-end", default="v1", choices=["v1", "v2"],
+                    help="v2: the 1,000-epoch focal+CE detector (Dataset505 fold 0, same plans); features go to <store>/v2_feat")
     a = ap.parse_args()
+    global FRONT_END
+    res, out_dir = NF.RES, STORE
+    if a.front_end == "v2":
+        FRONT_END, res, out_dir = FRONT_END_V2, RES_V2, f"{STORE}/v2_feat"
+        os.makedirs(out_dir, exist_ok=True)
     import torch
     import nnunetv2.inference.predict_from_raw_data as PR
     from nnunetv2.preprocessing.preprocessors.default_preprocessor import DefaultPreprocessor
@@ -71,7 +82,9 @@ def main():
     import blosc2
     torch.set_num_threads(a.threads)
     _f = PR.recursive_find_trainer_class_by_name
-    PR.recursive_find_trainer_class_by_name = lambda n, *x: nnUNetTrainerCELoss if n == "nnUNetTrainerCELoss_250epochs" else _f(n, *x)
+    from nnunetv2.training.nnUNetTrainer.nnUNetTrainer import nnUNetTrainer
+    PR.recursive_find_trainer_class_by_name = lambda n, *x: nnUNetTrainerCELoss if n == "nnUNetTrainerCELoss_250epochs" \
+        else nnUNetTrainer if n == "nnUNetTrainerFocalCE_1000epochs" else _f(n, *x)  # inference only: same network
     plans = json.load(open(os.path.join(NF.PRE, "nnUNetPlans.json")))
     c3 = plans["configurations"]["3d_fullres"]
     patch, strides = c3["patch_size"], c3["architecture"]["arch_kwargs"]["strides"]
@@ -81,12 +94,12 @@ def main():
     cm_ = pm.get_configuration("3d_fullres")
     pre = DefaultPreprocessor(verbose=False)
     p = PR.nnUNetPredictor(use_mirroring=False, device=torch.device("cpu"), verbose=False)
-    p.initialize_from_trained_model_folder(NF.RES, use_folds=(FRONT_END["split"],), checkpoint_name=FRONT_END["checkpoint"])
+    p.initialize_from_trained_model_folder(res, use_folds=(FRONT_END["split"],), checkpoint_name=FRONT_END["checkpoint"])
     net = p.network.eval()
     jobs = pickle.load(open(f"{STORE}/jobs_{a.source}.pkl", "rb"))[a.shard::a.nshard]
     if a.limit:
         jobs = jobs[:a.limit]
-    op = f"{STORE}/feat_{a.source}_{a.shard}.pkl"
+    op = f"{out_dir}/feat_{a.source}_{a.shard}.pkl"
     done = pickle.load(open(op, "rb")) if os.path.exists(op) else []
     seen = {r["exam"] for r in done}
     t0 = time.time()
@@ -120,7 +133,7 @@ def main():
                   f"{(time.time() - t0) / (n + 1):.1f} s/exam", flush=True)
     pickle.dump(done, open(op + ".tmp", "wb"), protocol=4)
     os.replace(op + ".tmp", op)
-    json.dump(FRONT_END, open(f"{STORE}/front_end.json", "w"), indent=1)
+    json.dump(FRONT_END, open(f"{out_dir}/front_end.json", "w"), indent=1)
 
 
 if __name__ == "__main__":

@@ -41,7 +41,8 @@ import hvdb_retr as RT  # noqa: E402
 import hvdb_sim as S  # noqa: E402
 from mri_hdc import hvdb as H  # noqa: E402
 
-OUT = "/data/hvdb/metrics"
+OUT = os.environ.get("HVDB_METRICS_OUT", "/data/hvdb/metrics")
+FEAT = os.environ.get("HVDB_FEAT", "a1")
 os.makedirs(OUT, exist_ok=True)
 
 
@@ -60,7 +61,14 @@ def ext_metrics(dist, cq, cd, valid, k=10):
     same = (cl == cq[:, None]) & live
     first = np.where(same.any(1), same.argmax(1) + 1, np.inf)
     tot = same.sum(1)
-    out = {"ndcg10": ndcg, "mrr": 1 / first, **{f"hit@{j}": same[:, :j].any(1).astype(float) for j in (1, 5, 10)},
+    rel_n = (valid & (cd[None, :] == cq[:, None])).sum(1).astype(float)
+    chance = {}
+    for j in (1, 5, 10):  # probability that j random valid database items include >= 1 same-class item
+        miss = np.ones(len(cq))
+        for t in range(j):
+            miss *= np.clip((nv - rel_n - t) / np.maximum(nv - t, 1), 0, 1)
+        chance[f"chance_hit@{j}"] = 1 - miss
+    out = {"ndcg10": ndcg, "mrr": 1 / first, **chance, **{f"hit@{j}": same[:, :j].any(1).astype(float) for j in (1, 5, 10)},
            **{f"recall@{j}": same[:, :j].sum(1) / np.maximum(tot, 1) for j in (10, 50, 100)}}
     return out
 
@@ -68,7 +76,7 @@ def ext_metrics(dist, cq, cd, valid, k=10):
 def partA_retrieval(a):
     per = {}
     for f in range(5):
-        meta, F, cls, ef, A, Rn, reg = RT.prepare(f, "a1")
+        meta, F, cls, ef, A, Rn, reg = RT.prepare(f, FEAT)
         dbm = F.db & np.isin(F.kind, ["gt", "cand"])
         fit = np.where(dbm)[0]
         qi = np.where((F.role == "query") & (F.kind == "gt"))[0]
@@ -90,6 +98,8 @@ def partA_retrieval(a):
         out[name] = {k: H.bootstrap(g, (lambda arr: lambda i: np.nanmean(np.where(np.isinf(arr[i]), np.nan, arr[i])))(np.concatenate(v)), n=1000)
                      for k, v in d.items() if k != "pid"}
     json.dump(out, open(f"{OUT}/A_retrieval.json", "w"), indent=1, default=float)
+    pickle.dump({n: {k: np.concatenate(v) for k, v in d.items()} for n, d in per.items()},
+                open(f"{OUT}/A_retrieval_perquery.pkl", "wb"))  # per-query arrays for paired comparisons
     return out
 
 
@@ -252,7 +262,7 @@ def partC(a):
     out = {"length": {}, "flips": {}, "float": {}, "scale_synthetic": {}}
     acc = {}
     for f in range(5):
-        meta, F, cls, ef, A, Rn, reg = RT.prepare(f, "a1")
+        meta, F, cls, ef, A, Rn, reg = RT.prepare(f, FEAT)
         fit = np.where(F.db & np.isin(F.kind, ["gt", "cand"]))[0]
         qi = np.where((F.role == "query") & (F.kind == "gt"))[0]
         di = fit
@@ -316,7 +326,8 @@ if __name__ == "__main__":
     ap.add_argument("part", choices=["A", "B", "C"])
     a = ap.parse_args()
     if a.part == "A":
-        partA_scoring(a)
+        if FEAT == "a1":
+            partA_scoring(a)
         partA_retrieval(a)
     elif a.part == "B":
         partB(a)

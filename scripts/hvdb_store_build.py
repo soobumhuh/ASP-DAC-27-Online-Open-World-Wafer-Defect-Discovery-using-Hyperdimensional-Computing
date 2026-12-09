@@ -34,10 +34,10 @@ S = "/data/hvdb/store"
 CLIN_FIELDS = ["psad", "psa", "prostate_volume", "patient_age"]
 
 
-def load(source):
+def load(source, feat_dir=S):
     jobs = pickle.load(open(f"{S}/jobs_{source}.pkl", "rb"))
     feats = {}
-    for p in glob.glob(f"{S}/feat_{source}_*.pkl"):
+    for p in glob.glob(f"{feat_dir}/feat_{source}_*.pkl"):
         for r in pickle.load(open(p, "rb")):
             feats[r["exam"]] = r
     missing = [j["exam"] for j in jobs if j["exam"] not in feats]
@@ -149,11 +149,14 @@ def main():
     ap.add_argument("stage", choices=["build", "ingest"])
     ap.add_argument("--store", default=f"{S}/v1")
     ap.add_argument("--source", default="p158")
+    ap.add_argument("--feat-dir", default=S, help="front-end feature folder (v2: /data/hvdb/store/v2_feat)")
     a = ap.parse_args()
-    front_end = json.load(open(f"{S}/front_end.json"))
+    if os.path.exists(os.path.join(a.store, "manifest.json")) and a.stage == "build":
+        raise SystemExit(f"{a.store} already exists; refusing to rebuild over it")
+    front_end = json.load(open(f"{a.feat_dir}/front_end.json"))
     t0 = time.time()
     if a.stage == "build":
-        jobs, feats = load("picai")
+        jobs, feats = load("picai", a.feat_dir)
         cfg_fields = RS.NUM + ["a_mean", "a_p10", "rim"]
         ref_patch = np.concatenate([feats[j["exam"]]["patches"] for j in jobs]).astype(np.float32)
         ref_rec = [r["feats"] for j in jobs for r in j["regions"] if r["kind"] == "cand"]
@@ -163,7 +166,7 @@ def main():
         insert(store, "picai", jobs, feats, labels("picai", jobs), front_end)
     else:
         store = HVStore(a.store)
-        jobs, feats = load(a.source)
+        jobs, feats = load(a.source, a.feat_dir)
         insert(store, a.source, jobs, feats, labels(a.source, jobs), front_end)
     store.save()
     print(f"{a.stage} {a.source if a.stage == 'ingest' else 'picai'} done in {time.time() - t0:.0f}s; counts {store.manifest['counts']}")

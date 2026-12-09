@@ -1,0 +1,40 @@
+{
+ "store": "hvdb-store-v1",
+ "encoders": "enc-v1-D2048-s2026",
+ "front_end": {
+  "name": "nnunet505_fold0_dec3",
+  "dataset": "Dataset505_PicaiLesionsUp",
+  "split": 0,
+  "trainer": "nnUNetTrainerFocalCE_1000epochs",
+  "checkpoint": "checkpoint_final.pth",
+  "layer": "decoder.stages[3]",
+  "pool": "mean + core max",
+  "dims": 256
+ },
+ "D": 2048,
+ "tables": {
+  "regions": [
+   "content",
+   "record"
+  ],
+  "patches": [
+   "content"
+  ],
+  "patients": [
+   "img",
+   "img_record",
+   "gland",
+   "clin",
+   "omics",
+   "path",
+   "patient"
+  ]
+ },
+ "created": "2026-12-09T12:32:39Z",
+ "counts": {
+  "regions": 4165,
+  "patches": 376075,
+  "patients": 1702
+ },
+ "updated": "2026-12-09T12:32:44Z"
+}

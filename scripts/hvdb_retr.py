@@ -39,7 +39,8 @@ import hvdb_eval as V  # noqa: E402
 import hvdb_sim as S  # noqa: E402
 from mri_hdc import hvdb as H  # noqa: E402
 
-OUT = "/data/hvdb/retr"
+OUT = os.environ.get("HVDB_RETR_OUT", "/data/hvdb/retr")
+GLAND = os.environ.get("HVDB_GLAND", "/data/hvdb/items/nnunet1_gland.pkl")
 D = 2048
 DC = 1024  # bits per cell vector
 MAXC = 48
@@ -319,7 +320,7 @@ def run(a):
         res["per"][name] = {k: v for k, v in o.items() if k != "top"}
     res["ms_per_query_incl_encoding"] = timing
     # ---- patient -> patient (top-1 candidate content + record + gland content), levers a / e / f
-    gl = pickle.load(open(f"{S.ITEMS}/nnunet1_gland.pkl", "rb"))[f]
+    gl = pickle.load(open(GLAND, "rb"))[f]
     res["patient"] = patient_eval(F, A, gl, meta, res["chosen"])
     pickle.dump(res, open(f"{OUT}/res_f{f}.pkl", "wb"))
     print(f"fold {f} done ({time.time() - t0:.0f}s)", flush=True)
@@ -363,8 +364,11 @@ def patient_eval(F, A, gl, meta, chosen):
         yq, yd, gq, gd = y(qst), y(dst), gg(qst), gg(dst)
         p_c, ap_c, _ = metrics(d, (yq[:, None] == 1) & (yd[None, :] == 1), valid)
         p_g, ap_g, _ = metrics(d, gq[:, None] == gd[None, :], valid)
+        dv = np.where(valid, d, np.inf)
+        nn = np.argsort(dv, 1, kind="stable")[:, :20]
         out[name] = {"p10_cspca": p_c[yq == 1], "ap_cspca": ap_c[yq == 1], "p10_gg": p_g, "ap_gg": ap_g,
-                     "pid_pos": pid(qst)[yq == 1], "pid": pid(qst)}
+                     "pid_pos": pid(qst)[yq == 1], "pid": pid(qst), "vote20": yd[nn].mean(1), "y": yq,
+                     "fold": np.full(len(qst), F.f)}
     return out
 
 
@@ -392,6 +396,11 @@ def agg(a):
              "ap_cspca": H.bootstrap(x["pid_pos"], lambda i: np.nanmean(x["ap_cspca"][i])),
              "p10_gg": H.bootstrap(x["pid"], lambda i: np.mean(x["p10_gg"][i])),
              "ap_gg": H.bootstrap(x["pid"], lambda i: np.nanmean(x["ap_gg"][i]))}
+        from sklearn.metrics import roc_auc_score
+        import hvdb_metrics as HM
+        o["vote20_auroc"] = H.bootstrap(x["pid"], lambda i: roc_auc_score(x["y"][i], x["vote20"][i]))
+        o["vote20_ops"] = HM.op_points(x["vote20"], x["y"], x["fold"])
+        o["vote20_raw_calibration"] = {k: v for k, v in HM.calib(x["vote20"], x["y"]).items() if k != "reliability"}
         if n != "a1+record":
             o["delta_ap_gg_vs_a1+record"] = S.boot_diff(x["pid"], x["ap_gg"], P["a1+record"]["ap_gg"])
             o["delta_ap_cspca_vs_a1+record"] = S.boot_diff(x["pid_pos"], x["ap_cspca"], P["a1+record"]["ap_cspca"])

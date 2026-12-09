@@ -42,6 +42,7 @@ def main():
     ap.add_argument("--url", default="172.17.0.1")
     ap.add_argument("--nq", type=int, default=200)
     ap.add_argument("--skip-qdrant", action="store_true")
+    ap.add_argument("--prefix", default="sohuh_hvdb_v1_", help="Qdrant collection prefix (v2: sohuh_hvdb_v2_)")
     a = ap.parse_args()
     st = HVStore(a.store)
     R, Pa, Pt = st.tables["regions"], st.tables["patches"], st.tables["patients"]
@@ -154,7 +155,7 @@ def main():
         from qdrant_client import QdrantClient
         from qdrant_client import models as qm
         cl = QdrantClient(host=a.url, grpc_port=6334, prefer_grpc=True, check_compatibility=False, timeout=600)
-        out["qdrant_upload"] = st.to_qdrant(cl)
+        out["qdrant_upload"] = st.to_qdrant(cl, prefix=a.prefix)
         print("qdrant upload", out["qdrant_upload"], flush=True)
         qd = {}
         for n, t, blk in (("regions", R, "content"), ("patches", Pa, "content"), ("patients", Pt, "patient")):
@@ -167,7 +168,7 @@ def main():
                           "hnsw_bq": qm.SearchParams(hnsw_ef=128, quantization=qm.QuantizationSearchParams(rescore=False)),
                           "hnsw_bq_rescore": qm.SearchParams(hnsw_ef=128, quantization=qm.QuantizationSearchParams(rescore=True, oversampling=2.0))}[mode]
                     t0 = time.perf_counter()
-                    r = cl.query_points(f"sohuh_hvdb_v1_{n}", query=q, using=blk, limit=10, search_params=sp, with_payload=False)
+                    r = cl.query_points(f"{a.prefix}{n}", query=q, using=blk, limit=10, search_params=sp, with_payload=False)
                     ts.append((time.perf_counter() - t0) * 1000)
                     got = [p.id for p in r.points]
                     _, d = popcount_search(t.bits[blk][t.meta["alive"]], t.bits[blk][i])

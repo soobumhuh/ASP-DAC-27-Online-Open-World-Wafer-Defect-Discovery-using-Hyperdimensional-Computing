@@ -1,0 +1,213 @@
+{
+ "counts": {
+  "regions": 4165,
+  "patches": 376075,
+  "patients": 1702
+ },
+ "sizes": {
+  "regions": {
+   "disk_bytes": 2568224,
+   "bits_bytes_per_item_per_block": 256,
+   "blocks": [
+    "content",
+    "record"
+   ],
+   "disk_bytes_per_item": 616.6204081632653
+  },
+  "patches": {
+   "disk_bytes": 134160814,
+   "bits_bytes_per_item_per_block": 256,
+   "blocks": [
+    "content"
+   ],
+   "disk_bytes_per_item": 356.73951738350064
+  },
+  "patients": {
+   "disk_bytes": 3292817,
+   "bits_bytes_per_item_per_block": 256,
+   "blocks": [
+    "img",
+    "img_record",
+    "gland",
+    "clin",
+    "omics",
+    "path",
+    "patient"
+   ],
+   "disk_bytes_per_item": 1934.67508813161
+  },
+  "total_disk_bytes": 143040272
+ },
+ "exact_latency": {
+  "regions/no_filter": {
+   "median_ms": 0.5273502320051193,
+   "p95_ms": 0.5339488387107849,
+   "n_items": 4165
+  },
+  "regions/filter": {
+   "median_ms": 0.48206280916929245,
+   "p95_ms": 0.4865078255534172,
+   "n_items": 4165
+  },
+  "patches/no_filter": {
+   "median_ms": 51.83984385803342,
+   "p95_ms": 107.4981141835451,
+   "n_items": 376075
+  },
+  "patches/filter": {
+   "median_ms": 48.26508881524205,
+   "p95_ms": 48.870683275163174,
+   "n_items": 376075
+  },
+  "patients/no_filter": {
+   "median_ms": 0.28697121888399124,
+   "p95_ms": 0.29774182476103306,
+   "n_items": 1702
+  },
+  "patients/filter": {
+   "median_ms": 0.26481226086616516,
+   "p95_ms": 0.2701953984797001,
+   "n_items": 1702
+  }
+ },
+ "scale_numpy": {
+  "100000": {
+   "memory_MB": 25.6,
+   "numpy_exact_median_ms": 4.023568704724312,
+   "numpy_exact_p95_ms": 4.246492264792323
+  },
+  "1000000": {
+   "memory_MB": 256.0,
+   "numpy_exact_median_ms": 59.38530387356877,
+   "numpy_exact_p95_ms": 61.544859036803246
+  }
+ },
+ "sanity": {
+  "regions_gt_query_p@10_cspca": 0.7254817987152036,
+  "regions_base_rate_cspca": 0.21736799785580274,
+  "patches_lesion_query_p@10_lesion": 0.7567999999999999,
+  "patches_base_rate_lesion": 0.0349202754527061,
+  "patches_same_centre@10": 0.47920000000000007,
+  "patients_vote20_auroc_img+record+clin": 0.8572979480164159,
+  "patients_vote20_auroc_img+record": 0.8472317373461012,
+  "patients_vote20_auroc_patient_bundle": 0.8449729138166895,
+  "patients_vote20_auroc_clin_only": 0.7225400820793434,
+  "ingest_vs_picai": {
+   "p158": {
+    "n": 158,
+    "n_pos": 101,
+    "vote20_auroc_img+record": 0.7886051763071045
+   },
+   "liss": {
+    "n": 28,
+    "n_pos": 17,
+    "vote20_auroc_img+record": 0.660427807486631
+   }
+  }
+ },
+ "api_demo": {
+  "query_id": "picai:10005_1000005:r0",
+  "top3": [
+   [
+    "picai:11168_1001191:r0",
+    475.0,
+    "gt",
+    1,
+    2
+   ],
+   [
+    "picai:11083_1001105:r0",
+    476.0,
+    "gt",
+    1,
+    2
+   ],
+   [
+    "picai:10171_1000174:r0",
+    482.0,
+    "gt",
+    1,
+    2
+   ]
+  ],
+  "deleted": 1,
+  "alive_after_delete": 4164,
+  "alive_before": 4165
+ },
+ "qdrant_upload": {
+  "regions": {
+   "points": 4165,
+   "upload_s": 4.531336069107056
+  },
+  "patients": {
+   "points": 1702,
+   "upload_s": 4.3960254192352295
+  },
+  "patches": {
+   "points": 376075,
+   "upload_s": 211.47790002822876
+  }
+ },
+ "qdrant": {
+  "regions/hnsw_bq": {
+   "recall@10": 1.0,
+   "median_ms": 0.8117291145026684,
+   "p95_ms": 0.8854574523866175,
+   "n_points": 4165
+  },
+  "regions/hnsw_bq_rescore": {
+   "recall@10": 1.0,
+   "median_ms": 0.8547031320631504,
+   "p95_ms": 0.9313382208347321,
+   "n_points": 4165
+  },
+  "regions/exact": {
+   "recall@10": 1.0,
+   "median_ms": 0.8728411048650742,
+   "p95_ms": 0.9156536776572466,
+   "n_points": 4165
+  },
+  "patches/hnsw_bq": {
+   "recall@10": 1.0,
+   "median_ms": 2.183780074119568,
+   "p95_ms": 2.7222634293138976,
+   "n_points": 376075
+  },
+  "patches/hnsw_bq_rescore": {
+   "recall@10": 1.0,
+   "median_ms": 2.2801789455115795,
+   "p95_ms": 2.8015315532684317,
+   "n_points": 376075
+  },
+  "patches/exact": {
+   "recall@10": 1.0,
+   "median_ms": 15.67811518907547,
+   "p95_ms": 17.91042839176953,
+   "n_points": 376075
+  },
+  "patients/hnsw_bq": {
+   "recall@10": 1.0,
+   "median_ms": 0.8239066228270531,
+   "p95_ms": 0.8973954711109395,
+   "n_points": 1702
+  },
+  "patients/hnsw_bq_rescore": {
+   "recall@10": 1.0,
+   "median_ms": 0.8196206763386726,
+   "p95_ms": 0.8781451266258955,
+   "n_points": 1702
+  },
+  "patients/exact": {
+   "recall@10": 1.0,
+   "median_ms": 0.7872125133872032,
+   "p95_ms": 0.8421747479587793,
+   "n_points": 1702
+  }
+ },
+ "qdrant_scale_1e5_synthetic": {
+  "upload_s": 18.024681091308594,
+  "recall@10": 1.0,
+  "median_ms": 1.6291020438075066,
+  "p95_ms": 2.068296819925308
+ }
+}
